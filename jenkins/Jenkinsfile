@@ -1,0 +1,44 @@
+
+pipeline {
+    agent any
+    environment {
+        DOCKER_HUB = credentials('docker-hub-credentials') // Add this credential in Jenkins (username/password)
+        DOCKER_IMAGE = 'phanindra267/sample-monitoring-app'
+        KUBE_CONFIG = credentials('kubeconfig') // Add kubeconfig as a secret file credential
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/phanindra267/8s-monitoring-iac.git'
+            }
+        }
+        stage('Build Docker Image') {
+            steps {
+                dir('docker') {
+                    sh 'docker build -t ${DOCKER_IMAGE}:${BUILD_NUMBER} -t ${DOCKER_IMAGE}:latest .'
+                }
+            }
+        }
+        stage('Push to Docker Hub') {
+            steps {
+                sh 'docker login -u ${DOCKER_HUB_USR} -p ${DOCKER_HUB_PSW}'
+                sh 'docker push ${DOCKER_IMAGE}:${BUILD_NUMBER}'
+                sh 'docker push ${DOCKER_IMAGE}:latest'
+            }
+        }
+        stage('Deploy to Kubernetes') {
+            steps {
+                sh 'kubectl --kubeconfig=${KUBE_CONFIG} set image deployment/sample-app sample-app=${DOCKER_IMAGE}:${BUILD_NUMBER} -n default'
+                sh 'kubectl --kubeconfig=${KUBE_CONFIG} rollout status deployment/sample-app -n default'
+            }
+        }
+    }
+    post {
+        success {
+            echo 'Pipeline executed successfully!'
+        }
+        failure {
+            echo 'Pipeline failed!'
+        }
+    }
+}
